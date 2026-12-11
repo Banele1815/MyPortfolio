@@ -1,0 +1,85 @@
+name: Optimize portfolio profile image
+
+on:
+  push:
+    branches:
+      - performance/portfolio-loading
+    paths:
+      - ".github/workflows/optimize-profile-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  optimize-profile:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out performance branch
+        uses: actions/checkout@v4
+        with:
+          ref: performance/portfolio-loading
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install image optimizer
+        run: npm install --prefix "$RUNNER_TEMP/image-tools" sharp
+
+      - name: Convert profile image to WebP
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const sharp = require(path.join(process.env.RUNNER_TEMP, 'image-tools/node_modules/sharp'));
+
+          async function main() {
+            const input = 'images/baneleprofile.png';
+            const output = 'images/baneleprofile.webp';
+
+            if (!fs.existsSync(input)) {
+              throw new Error(`Missing source image: ${input}`);
+            }
+
+            await sharp(input)
+              .rotate()
+              .webp({ quality: 80, effort: 5 })
+              .toFile(output);
+
+            const before = fs.statSync(input).size;
+            const after = fs.statSync(output).size;
+            const saved = ((1 - after / before) * 100).toFixed(1);
+
+            console.log(`Original PNG: ${before} bytes`);
+            console.log(`Optimized WebP: ${after} bytes`);
+            console.log(`Size reduction: ${saved}%`);
+          }
+
+          main().catch(error => {
+            console.error(error);
+            process.exit(1);
+          });
+          NODE
+
+      - name: Point portfolio to WebP and commit
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const file = 'index.html';
+          let html = fs.readFileSync(file, 'utf8');
+          const original = 'src="images/baneleprofile.png"';
+          if (!html.includes(original)) {
+            throw new Error('Expected profile image reference was not found in index.html');
+          }
+          html = html.replace(original, 'src="images/baneleprofile.webp"');
+          fs.writeFileSync(file, html);
+          NODE
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add images/baneleprofile.webp index.html
+          git commit -m "Optimize profile image as WebP"
+          git push origin HEAD:performance/portfolio-loading
