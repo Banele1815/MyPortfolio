@@ -3,22 +3,65 @@ function scrollToSection(id) {
   if (el) el.scrollIntoView({ behavior: 'smooth' });
 }
 
-//Making my contact form work with emailjs
-document.getElementById("contact-form").addEventListener("submit", function (e) {
-  e.preventDefault();
+// Load EmailJS only when someone actually submits the contact form.
+// This keeps the third-party script off the initial page-load path.
+function loadEmailJs() {
+  if (window.emailjs) return Promise.resolve(window.emailjs);
 
-  emailjs.sendForm(
-    "service_hcpaq39",
-    "template_71pimun",
-    this
-  ).then(
-    function () {
-      alert("Message sent successfully 🚀");
-      document.getElementById("contact-form").reset();
-    },
-    function (error) {
-      alert("Failed to send message ❌");
-      console.log(error);
+  if (window.emailJsLoadPromise) return window.emailJsLoadPromise;
+
+  window.emailJsLoadPromise = new Promise(function (resolve, reject) {
+    var script = document.createElement("script");
+    script.src = "https://cdn.emailjs.com/dist/email.min.js";
+    script.async = true;
+    script.onload = function () {
+      if (!window.emailjs) {
+        reject(new Error("EmailJS did not initialise."));
+        return;
+      }
+      window.emailjs.init("JuEpC78YyZ6fuwxy2");
+      resolve(window.emailjs);
+    };
+    script.onerror = function () {
+      reject(new Error("Could not load the email service."));
+    };
+    document.head.appendChild(script);
+  });
+
+  return window.emailJsLoadPromise;
+}
+
+var contactForm = document.getElementById("contact-form");
+
+if (contactForm) {
+  contactForm.addEventListener("submit", async function (e) {
+    e.preventDefault();
+
+    var submitButton = contactForm.querySelector('button[type="submit"]');
+    var originalButtonText = submitButton ? submitButton.textContent : "";
+
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = "Sending...";
     }
-  );
-});
+
+    try {
+      var emailjs = await loadEmailJs();
+      await emailjs.sendForm(
+        "service_hcpaq39",
+        "template_71pimun",
+        contactForm
+      );
+      alert("Message sent successfully 🚀");
+      contactForm.reset();
+    } catch (error) {
+      console.error("Contact form error:", error);
+      alert("Message could not be sent. Please try again or email me directly.");
+    } finally {
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.textContent = originalButtonText;
+      }
+    }
+  });
+}
