@@ -12,20 +12,23 @@ function loadEmailJs() {
 
   window.emailJsLoadPromise = new Promise(function (resolve, reject) {
     var script = document.createElement("script");
-    script.src = "https://cdn.emailjs.com/dist/email.min.js";
+    script.src = "https://cdn.jsdelivr.net/npm/@emailjs/browser@5/dist/email.min.js";
     script.async = true;
     script.onload = function () {
       if (!window.emailjs) {
         reject(new Error("EmailJS did not initialise."));
         return;
       }
-      window.emailjs.init("JuEpC78YyZ6fuwxy2");
+      window.emailjs.init({ publicKey: "JuEpC78YyZ6fuwxy2" });
       resolve(window.emailjs);
     };
     script.onerror = function () {
       reject(new Error("Could not load the email service."));
     };
     document.head.appendChild(script);
+  }).catch(function (error) {
+    window.emailJsLoadPromise = null; // Allow a later submission to retry loading the SDK.
+    throw error;
   });
 
   return window.emailJsLoadPromise;
